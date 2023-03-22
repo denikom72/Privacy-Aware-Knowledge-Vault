@@ -1,0 +1,52 @@
+# .github/workflows/deploy-backend.yml
+name: Deploy Backend Service to ECR
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: 'The service to deploy'
+        required: true
+        type: choice
+        options:
+          - documents_service
+          - search_service
+          - audit_service
+      tag:
+        description: 'Image tag (e.g., latest, v1.2.0)'
+        required: true
+        default: 'latest'
+
+jobs:
+  build-and-push:
+    name: Build and Push to ECR
+    runs-on: ubuntu-latest
+
+    permissions:
+      id-token: write # Required for AWS OIDC authentication
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/GitHubActionsDeployRole # IMPORTANT: Create this IAM role
+          aws-region: ${{ secrets.AWS_REGION || 'eu-central-1' }}
+
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v1
+
+      - name: Build, tag, and push image to Amazon ECR
+        id: build-image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: ${{ secrets.PROJECT_NAME }}/${{ github.event.inputs.service }}
+          IMAGE_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG ./backend/${{ github.event.inputs.service }}
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> $GITHUB_OUTPUT

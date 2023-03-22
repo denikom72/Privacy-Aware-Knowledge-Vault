@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:13
+    container_name: privacy_vault_db
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=privacyvault
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - vault_network
+
+  documents_service:
+    build:
+      context: ./backend/documents_service
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/documents_service/app:/app
+    environment:
+      - DATABASE_URL=postgresql://user:password@db:5432/privacyvault
+      # For local JWT validation, set these if you have a local Cognito setup or want to test against a real one.
+      # Otherwise, the services will use mock user data.
+      # - COGNITO_USER_POOL_ID=your_local_cognito_user_pool_id
+      # - COGNITO_APP_CLIENT_ID=your_local_cognito_app_client_id
+      # - AWS_REGION=your_aws_region # e.g., eu-central-1
+    depends_on:
+      - db
+    networks:
+      - vault_network
+
+  search_service:
+    build:
+      context: ./backend/search_service
+      dockerfile: Dockerfile
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./backend/search_service/app:/app
+    environment:
+      # For local JWT validation, set these if you have a local Cognito setup or want to test against a real one.
+      # Otherwise, the services will use mock user data.
+      # - COGNITO_USER_POOL_ID=your_local_cognito_user_pool_id
+      # - COGNITO_APP_CLIENT_ID=your_local_cognito_app_client_id
+      # - AWS_REGION=your_aws_region # e.g., eu-central-1
+    networks:
+      - vault_network
+    # This service might depend on the DB in a real scenario
+    # depends_on:
+    #   - db
+
+  audit_service:
+    build:
+      context: ./backend/audit_service
+      dockerfile: Dockerfile
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./backend/audit_service/app:/app
+    environment:
+      # For local JWT validation, set these if you have a local Cognito setup or want to test against a real one.
+      # Otherwise, the services will use mock user data.
+      # - COGNITO_USER_POOL_ID=your_local_cognito_user_pool_id
+      # - COGNITO_APP_CLIENT_ID=your_local_cognito_app_client_id
+      # - AWS_REGION=your_aws_region # e.g., eu-central-1
+    networks:
+      - vault_network
+
+networks:
+  vault_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
